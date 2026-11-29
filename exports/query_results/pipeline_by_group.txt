@@ -1,0 +1,5 @@
+background             location  applicants  admits  admission_rate  students_with_outcome  graduation_rate
+ Non-rural Outside service area         429     165           0.385                    165            0.679
+ Non-rural      In service area         447     194           0.434                    194            0.675
+     Rural Outside service area         322     143           0.444                    143            0.678
+     Rural      In service area         302     157           0.520                    157            0.656

@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Individual applicant risk scores (FERPA). Never commit.
+exports/restricted/

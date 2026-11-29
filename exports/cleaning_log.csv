@@ -1,0 +1,9 @@
+log_id,table,issue,action,rows_affected
+1,counties,Duplicate county row (Montgomery),Dropped duplicate; both copies had the same service-area flag,1
+2,previous_applicants,County 'Gwinett' (misspelling),Standardized to 'Gwinnett',252
+3,previous_applicants,County 'albany' (capitalization),Standardized to 'Albany',269
+4,previous_applicants,County 'worchester' (misspelling),Standardized to 'Worcester',251
+5,current_applicants,County 'Gwinett' (misspelling),Standardized to 'Gwinnett',77
+6,current_applicants,County 'albany' (capitalization),Standardized to 'Albany',81
+7,current_applicants,County 'worchester' (misspelling),Standardized to 'Worcester',82
+8,mcat,Multiple attempts: 1506 of 2000 people took the MCAT more than once (up to 4 times),"Kept every attempt; first, last, highest, mean and attempt count will be computed later",2998

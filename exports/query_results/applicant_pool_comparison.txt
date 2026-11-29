@@ -1,0 +1,4 @@
+               pool  people  share_rural  share_service_area  avg_first_score  avg_best_score  avg_attempts
+Previous applicants    1500        0.416               0.499            499.6           504.6          2.49
+    Previous admits     659        0.455               0.533            501.0           508.3          2.83
+ Current applicants     500        0.420               0.500            499.8           505.0          2.54

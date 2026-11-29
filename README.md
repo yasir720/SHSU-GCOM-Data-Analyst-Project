@@ -34,17 +34,21 @@ This rebuilds everything from the raw CSV files in `data/raw/` (which are never 
 
 1. Cleans the raw data and records every fix in a cleaning log.
 2. Builds the SQLite database at `data/processed/gcom.db`.
-3. Exports CSV files for the dashboard to `exports/`.
+3. Exports CSV files for the dashboard to `exports/cleaned_csv/`.
+4. Runs every saved query in `sql/queries/` and writes each result to `exports/query_results/`.
 
-When it finishes, it prints the cleaning log and the row count for each table.
+When it finishes, it prints the cleaning log and the row count for each table and view.
+
+Each `.sql` file has a "What the output shows" section written by hand from the current results. If a query's output changes, the pipeline lists that query at the end of the run so its notes can be checked and updated.
 
 ### Outputs
 
 | Location | Contents |
 |---|---|
 | `data/processed/gcom.db` | SQLite database with the clean tables, the analysis dataset and the cleaning log |
-| `exports/` | One CSV per table, used by the Power BI dashboard |
-| `exports/cleaning_log.csv` | Each data-quality issue found, the fix applied and the number of rows affected |
+| `exports/cleaned_csv/` | One CSV per table, used by the Power BI dashboard |
+| `exports/cleaned_csv/cleaning_log.csv` | Each data-quality issue found, the fix applied and the number of rows affected |
+| `exports/query_results/` | Output of each saved query in `sql/queries/`, one text file per query |
 
 To view a table in the database from the terminal:
 
@@ -58,13 +62,15 @@ The pipeline stops on purpose when the raw data has a problem it doesn't know ho
 ## Project structure
 
 ```
-data/raw/          Raw CSV files (read only)
-data/processed/    SQLite database (created by the pipeline)
-exports/           CSV exports for the dashboard (created by the pipeline)
-sql/schema.sql     Table and view definitions
-src/config.py      All file paths
-src/cleaning.py    Data cleaning and validation
-src/database.py    Database build and CSV export
-run_pipeline.py    Runs every step in order
-requirements.txt   Python packages needed to run the pipeline
+data/raw/               Raw CSV files (read only)
+data/processed/         SQLite database (created by the pipeline)
+exports/cleaned_csv/    CSV exports for the dashboard (created by the pipeline)
+exports/query_results/  Saved query outputs
+sql/queries/            Saved analysis queries
+sql/schema.sql          Table and view definitions
+src/config.py           All file paths
+src/cleaning.py         Data cleaning and validation
+src/database.py         Database build and CSV export
+run_pipeline.py         Runs every step in order
+requirements.txt        Python packages needed to run the pipeline
 ```

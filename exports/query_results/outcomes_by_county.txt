@@ -1,0 +1,7 @@
+    county  service_area  applicants  admission_rate  students_with_outcome  graduation_rate
+ Worcester             0         251           0.398                    100            0.750
+    Monroe             1         240           0.463                    111            0.694
+  Gwinnett             0         252           0.409                    103            0.660
+    Clarke             1         240           0.500                    120            0.658
+    Albany             1         269           0.446                    120            0.650
+Montgomery             0         248           0.423                    105            0.629

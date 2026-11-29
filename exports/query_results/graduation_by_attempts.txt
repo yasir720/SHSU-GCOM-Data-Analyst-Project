@@ -1,0 +1,5 @@
+ mcat_attempts  students  graduation_rate  avg_first_score  avg_best_score
+             1        98            0.378            503.9           503.9
+             2       153            0.536            500.9           506.0
+             3       172            0.703            500.6           508.9
+             4       236            0.860            500.1           511.2

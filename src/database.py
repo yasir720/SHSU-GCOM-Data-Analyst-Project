@@ -82,7 +82,7 @@ def run_query(conn: sqlite3.Connection, name: str) -> pd.DataFrame:
     return pd.read_sql_query(sql, conn)
 
 
-def export_for_dashboard(db_path: Path = config.DB_PATH, export_dir: Path = config.EXPORT_DIR) -> None:
+def export_for_dashboard(db_path: Path = config.DB_PATH, export_dir: Path = config.CSV_EXPORT_DIR) -> None:
     # Write each table and the analysis view to CSV for Power BI.
     export_dir.mkdir(parents=True, exist_ok=True)
     with closing(connect(db_path)) as conn:
@@ -90,3 +90,43 @@ def export_for_dashboard(db_path: Path = config.DB_PATH, export_dir: Path = conf
             pd.read_sql_query(f'SELECT * FROM "{name}"', conn).to_csv(
                 export_dir / f"{name}.csv", index=False
             )
+
+
+def export_query_results(
+    db_path: Path = config.DB_PATH, results_dir: Path = config.QUERY_RESULTS_DIR
+) -> list[str]:
+    # Run every saved query in sql/queries/ and write its output to its own text file.
+    # Returns the queries whose output changed since the last run. The "What the output shows"
+    # notes in those .sql files are written by hand, so they need checking again.
+    results_dir.mkdir(parents=True, exist_ok=True)
+    names = sorted(path.stem for path in config.QUERY_DIR.glob("*.sql"))
+    changed = []
+    with closing(connect(db_path)) as conn:
+        for name in names:
+            output = run_query(conn, name).to_string(index=False) + "\n"
+            path = results_dir / f"{name}.txt"
+            if path.exists() and path.read_text() != output:
+                changed.append(name)
+            path.write_text(output)
+
+    # Remove results for queries that no longer exist, so the folder matches sql/queries/.
+    for path in results_dir.glob("*.txt"):
+        if path.stem not in names:
+            path.unlink()
+    return changed
+
+
+def row_counts(db_path: Path = config.DB_PATH) -> dict[str, int]:
+    # Row count for every table and view, in the order they are created in schema.sql.
+    # Read from the database itself, so a new table or view is picked up automatically.
+    with closing(connect(db_path)) as conn:
+        names = [
+            name
+            for (name,) in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') "
+                "AND name NOT LIKE 'sqlite_%' ORDER BY rowid"
+            )
+        ]
+        return {
+            name: conn.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0] for name in names
+        }

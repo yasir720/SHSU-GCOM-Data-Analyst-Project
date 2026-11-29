@@ -1,0 +1,3 @@
+         outcome  students  avg_first_score  avg_last_score  avg_best_score  avg_mean_score  avg_change  avg_attempts
+Did not graduate       216            500.8           502.6           504.5           501.5         1.8          2.26
+       Graduated       443            501.1           507.7           510.2           504.3         6.6          3.11

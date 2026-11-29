@@ -49,6 +49,8 @@ Each `.sql` file has a "What the output shows" section written by hand from the 
 | `exports/cleaned_csv/` | One CSV per table, for use in other tools such as Excel |
 | `exports/cleaned_csv/cleaning_log.csv` | Each data-quality issue found, the fix applied and the number of rows affected |
 | `exports/query_results/` | Output of each saved query in `sql/queries/`, one text file per query |
+| `figures/` | Charts saved by `analysis.ipynb`, for the slides |
+| `exports/restricted/` | Individual applicant risk scores from `analysis.ipynb`. Kept out of git (see [Data privacy](#data-privacy)) |
 
 To view a table in the database from the terminal:
 
@@ -72,8 +74,35 @@ It opens in your browser and has four tabs:
 
 Filters in the sidebar narrow every chart to a background, location or county. Each chart comes from a saved query in `sql/queries/`, so the dashboard always matches the query results. Every chart has a "View data" table with the exact numbers.
 
+### Run the analysis notebook
+`analysis.ipynb` holds the statistical analysis and the predictive model: group comparisons with confidence intervals, logistic regression, model comparison with cross-validation, calibration, a fairness check and support planning for current applicants. Run the pipeline first, then open it from the project folder:
+
+```
+jupyter notebook analysis.ipynb
+```
+
+Run all cells from the top. The notebook saves its charts to `figures/` and individual applicant scores to `exports/restricted/`. The statistics and modeling functions it uses are in `src/analysis.py`, and the chart styling is in `src/plotting.py`.
+
+### Run the tests
+From the project folder:
+
+```
+python3 -m pytest
+```
+
+The tests check that clean data loads with the expected row counts, and that each kind of bad data stops the pipeline with a clear error. They run on temporary copies of the raw files, so the real files are never changed. They also check the analysis helpers on small hand-made examples.
+
 ### If the pipeline stops with an error
 The pipeline stops on purpose when the raw data has a problem it doesn't know how to fix. Examples are a county name that isn't in `counties.csv`, an MCAT score outside 472–528, or a student who was never admitted. Read the error message, fix the raw data or update the cleaning rules in `src/cleaning.py`, then run it again.
+
+## Data privacy
+The data describes students, so it is covered by FERPA.
+
+- **De-identified:** the raw files identify people only by `user_id`. There are no names or contact details.
+- **Raw files are read only:** the pipeline never changes them, and every fix is recorded in the cleaning log.
+- **Individual risk scores are restricted:** the notebook saves each current applicant's predicted chance of graduating to `exports/restricted/`. That folder is listed in `.gitignore`, so it is never committed. Share it only with authorized advisors.
+- **Shared outputs are aggregated:** the dashboard, query results and figures show group totals and rates, not individual scores.
+- **Support, not screening:** predictions are meant to plan early support for admitted students, not to make admission decisions. See section 7 of the notebook.
 
 ## Project structure
 
@@ -82,12 +111,18 @@ data/raw/               Raw CSV files (read only)
 data/processed/         SQLite database (created by the pipeline)
 exports/cleaned_csv/    CSV export of every clean table (created by the pipeline)
 exports/query_results/  Saved query outputs
+exports/restricted/     Individual applicant scores (created by the notebook, never committed)
+figures/                Charts for the slides (created by the notebook)
 sql/queries/            Saved analysis queries
 sql/schema.sql          Table and view definitions
 src/config.py           All file paths
 src/cleaning.py         Data cleaning and validation
 src/database.py         Database build and CSV export
+src/analysis.py         Statistics and modeling functions used by the notebook
+src/plotting.py         Shared chart styling
+tests/                  Tests for the cleaning rules and analysis functions
 run_pipeline.py         Runs every step in order
+analysis.ipynb          Statistical analysis and predictive model
 dashboard.py            Streamlit dashboard built on the saved queries
-requirements.txt        Python packages needed to run the pipeline and dashboard
+requirements.txt        Python packages for the pipeline, notebook, dashboard and tests
 ```

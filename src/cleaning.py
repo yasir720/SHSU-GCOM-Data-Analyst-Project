@@ -234,14 +234,15 @@ def validate_relationships(
         log.record("applicants", "Applicants with no MCAT record", "Kept; MCAT fields left blank", no_mcat)
 
     # Currently enrolled students are excluded from students.csv.
-    # Some admitted applicants could have no outcome. Record how many.
+    # Some admitted applicants could have no outcome. Record how many, only if there are any.
     without_outcome = len(admitted_ids - set(students["user_id"]))
-    log.record(
-        "students",
-        f"Admitted applicants without a graduation outcome: {without_outcome} of {len(admitted_ids)}",
-        "Noted only. Outcomes exist only for admitted applicants (selection bias)",
-        without_outcome,
-    )
+    if without_outcome:
+        log.record(
+            "students",
+            f"Admitted applicants without a graduation outcome: {without_outcome} of {len(admitted_ids)}",
+            "Noted only. Outcomes exist only for admitted applicants (selection bias)",
+            without_outcome,
+        )
 
 
 # Pipeline entry point -------------------------------------------------------------

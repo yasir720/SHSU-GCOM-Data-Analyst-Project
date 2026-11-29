@@ -24,7 +24,7 @@ from src.cleaning import CleaningLog
 # Parent tables are loaded first, so foreign keys resolve as rows are inserted.
 LOAD_ORDER = ["counties", "applicants", "mcat_attempts", "students"]
 
-# Tables exported for the dashboard. The clean tables, the analysis view and the cleaning log.
+# Tables exported to CSV. The clean tables, the analysis view and the cleaning log.
 EXPORTS = [*LOAD_ORDER, "analysis_dataset", "cleaning_log"]
 
 
@@ -82,8 +82,8 @@ def run_query(conn: sqlite3.Connection, name: str) -> pd.DataFrame:
     return pd.read_sql_query(sql, conn)
 
 
-def export_for_dashboard(db_path: Path = config.DB_PATH, export_dir: Path = config.CSV_EXPORT_DIR) -> None:
-    # Write each table and the analysis view to CSV for Power BI.
+def export_cleaned_csvs(db_path: Path = config.DB_PATH, export_dir: Path = config.CSV_EXPORT_DIR) -> None:
+    # Write each table, the analysis view and the cleaning log to CSV, for anyone using other tools.
     export_dir.mkdir(parents=True, exist_ok=True)
     with closing(connect(db_path)) as conn:
         for name in EXPORTS:

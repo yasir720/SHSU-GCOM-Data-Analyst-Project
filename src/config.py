@@ -33,7 +33,7 @@ QUERY_DIR = SQL_DIR / "queries"
 # Top-level folder for everything the pipeline exports.
 EXPORT_DIR = PROJECT_ROOT / "exports"
 
-# CSV exports for the Power BI dashboard.
+# CSV export of every table, for anyone who wants the clean data in another tool.
 CSV_EXPORT_DIR = EXPORT_DIR / "cleaned_csv"
 
 # Output of each saved query, one text file per query.

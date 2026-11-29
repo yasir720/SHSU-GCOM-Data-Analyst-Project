@@ -1,13 +1,13 @@
 # Decisions made:
     # Everything is rebuilt from the raw CSV files on every run.
-    # Steps run in order: clean the data, build the SQLite database, export CSVs for the dashboard,
+    # Steps run in order: clean the data, build the SQLite database, export the clean tables to CSV,
     # then run the saved queries.
     # Query notes in sql/queries/ are written by hand. If a query's output changes, the run says so.
     # Run from the project folder with: python3 run_pipeline.py
 
 from src import config
 from src.cleaning import clean_all
-from src.database import build_database, export_for_dashboard, export_query_results, row_counts
+from src.database import build_database, export_cleaned_csvs, export_query_results, row_counts
 
 
 # Pipeline entry point -------------------------------------------------------------
@@ -16,7 +16,7 @@ def main() -> None:
     # Run every step, then print the cleaning log, the row counts and any changed query results.
     tables, log = clean_all(config.RAW_DIR)
     build_database(tables, log, config.DB_PATH)
-    export_for_dashboard(config.DB_PATH, config.CSV_EXPORT_DIR)
+    export_cleaned_csvs(config.DB_PATH, config.CSV_EXPORT_DIR)
     changed = export_query_results(config.DB_PATH, config.QUERY_RESULTS_DIR)
 
     print("Cleaning log")

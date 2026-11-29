@@ -65,14 +65,16 @@ After running the pipeline, start the dashboard from the project folder:
 streamlit run dashboard.py
 ```
 
-It opens in your browser and has four tabs:
+It opens in your browser and has six tabs:
 
+- **Support planning:** the expected number of incoming students in each support tier (early outreach, check-in, standard support), what the outreach cut-off costs in missed and wrongly flagged students, and predicted chance of graduating by highest MCAT score.
 - **MCAT and graduation:** which MCAT measures separate graduates from non-graduates, and graduation rate by score improvement, number of attempts and first-attempt score.
-- **Admissions:** admission rate by best MCAT score, and how the current applicant pool compares with previous ones.
+- **Admissions:** admission rate by best MCAT score, how admissions weighs each factor compared with how it relates to graduation, and how the current applicant pool compares with previous ones.
 - **Background and location:** admission and graduation rates for rural and service-area groups, MCAT results by background, and outcomes by county.
+- **Model reliability:** the model's accuracy (AUC), calibration, and error rates by background and location.
 - **Data quality:** the cleaning log.
 
-Filters in the sidebar narrow every chart to a background, location or county. Each chart comes from a saved query in `sql/queries/`, so the dashboard always matches the query results. Every chart has a "View data" table with the exact numbers.
+Filters in the sidebar narrow every chart to a background, location or county. A slider in the sidebar sets the support-tier cut-offs, so faculty can see how a different cut-off changes tier sizes and error rates. Charts of rates and counts come from saved queries in `sql/queries/`, so the dashboard always matches the query results. Model results come from the same functions in `src/analysis.py` that the notebook uses. Predictions are shown only as group totals and rates, never per applicant. Every chart has a "View data" table with the exact numbers.
 
 ### Run the analysis notebook
 `analysis.ipynb` holds the statistical analysis and the predictive model: group comparisons with confidence intervals, logistic regression, model comparison with cross-validation, calibration, a fairness check and support planning for current applicants. Run the pipeline first, then open it from the project folder:

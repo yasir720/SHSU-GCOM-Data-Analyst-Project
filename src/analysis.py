@@ -13,10 +13,14 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import statsmodels.formula.api as smf
 from scipy import stats
 from sklearn.base import clone
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from statsmodels.stats.proportion import proportion_confint
 
 from src import config
@@ -143,6 +147,7 @@ def group_error_rates(
     # wrongly_flagged: share of students who graduated but were predicted not to.
     # They would get outreach they didn't need, and could face stigma.
     # missed: share of students who did not graduate but were predicted to. They would never be offered support.
+    # A group with only graduates (or none) has no AUC or missed rate. Those come back as blank (NaN).
     rows = []
     for level, d in df.groupby(group):
         flagged = d[p] < threshold
@@ -150,17 +155,121 @@ def group_error_rates(
         rows.append({
             group: level,
             "n": len(d),
-            "auc": roc_auc_score(d[y], d[p]),
+            "auc": roc_auc_score(d[y], d[p]) if d[y].nunique() == 2 else np.nan,
             "predicted_rate": d[p].mean(),
             "observed_rate": d[y].mean(),
-            "wrongly_flagged": (flagged & graduated).sum() / graduated.sum(),
-            "missed": (~flagged & ~graduated).sum() / (~graduated).sum(),
+            "wrongly_flagged": (flagged & graduated).sum() / graduated.sum() if graduated.any() else np.nan,
+            "missed": (~flagged & ~graduated).sum() / (~graduated).sum() if (~graduated).any() else np.nan,
         })
     return pd.DataFrame(rows).set_index(group)
 
 
-def assign_support_tier(p: pd.Series) -> pd.Series:
-    # Map each predicted chance of graduating to a support tier from SUPPORT_TIERS.
-    edges = [low for low, _, _ in SUPPORT_TIERS] + [SUPPORT_TIERS[-1][1]]
-    labels = [label for _, _, label in SUPPORT_TIERS]
+def assign_support_tier(p: pd.Series, tiers: list[tuple[float, float, str]] = SUPPORT_TIERS) -> pd.Series:
+    # Map each predicted chance of graduating to a support tier (SUPPORT_TIERS unless others are given).
+    edges = [low for low, _, _ in tiers] + [tiers[-1][1]]
+    labels = [label for _, _, label in tiers]
     return pd.cut(p, bins=edges, labels=labels, include_lowest=True)
+
+
+def support_tiers(outreach_below: float, check_in_below: float) -> list[tuple[float, float, str]]:
+    # SUPPORT_TIERS with different cut-offs, so faculty can try their own in the dashboard.
+    if not 0 < outreach_below < check_in_below < 1:
+        raise ValueError("Cut-offs must satisfy 0 < outreach_below < check_in_below < 1.")
+    labels = [label for _, _, label in SUPPORT_TIERS]
+    return [(0.0, outreach_below, labels[0]), (outreach_below, check_in_below, labels[1]),
+            (check_in_below, 1.0, labels[2])]
+
+
+def outreach_tradeoff(y: pd.Series, p: np.ndarray, thresholds) -> pd.DataFrame:
+    # For each cut-off, who would be flagged for early outreach (predicted chance below the cut-off).
+    # caught: share of students who failed out that were flagged. Higher is better.
+    # graduates_flagged: share of graduates flagged anyway (outreach they didn't need). Lower is better.
+    y, p = np.asarray(y), np.asarray(p)
+    rows = []
+    for t in thresholds:
+        flagged = p < t
+        rows.append({
+            "cutoff": t,
+            "share_flagged": flagged.mean(),
+            "caught": flagged[y == 0].mean() if (y == 0).any() else np.nan,
+            "graduates_flagged": flagged[y == 1].mean() if (y == 1).any() else np.nan,
+        })
+    return pd.DataFrame(rows)
+
+
+# Final models --------------------------------------------------------------------
+# These are the models chosen in analysis.ipynb (Sections 2 and 4), kept here so the dashboard
+# and the notebook use exactly the same ones.
+
+# Graduation model: logistic regression on highest MCAT score only. Rural and service-area status are
+# left out on purpose: they add no predictive value and raise fairness concerns.
+GRADUATION_FEATURES = ["mcat_max"]
+
+# Admission model: how past admissions decisions weighed each factor. Used only to estimate how many
+# current applicants are likely to be admitted, never to score an individual.
+ADMISSION_FORMULA = "admitted ~ mcat_max + mcat_attempts + rural + service_area"
+
+# Same factors against graduation, so the two can be compared side by side.
+GRADUATION_FORMULA = "graduated ~ mcat_max + mcat_attempts + rural + service_area"
+
+
+def graduation_model():
+    # Unfitted pipeline for the final graduation model.
+    return make_pipeline(StandardScaler(), LogisticRegression())
+
+
+def score_applicants(df: pd.DataFrame) -> pd.DataFrame:
+    # Add model predictions to the analysis dataset (one row per applicant).
+    # p_graduate: predicted chance of graduating if admitted. For students with an outcome, it comes from
+    #     a model that never saw them (cross-validation), so checks of the model are honest.
+    #     Everyone else is scored by the model fitted on all students.
+    # p_admit: chance of admission under past admissions patterns (current applicants only).
+    # within_model_range: highest score is inside the range the model was trained on.
+    # Returns a copy. The input is not changed.
+    df = df.copy()
+    has_outcome = df["graduated"].notna()
+    students = df[has_outcome].astype({"graduated": int})
+    model = graduation_model()
+
+    df["p_graduate"] = np.nan
+    df.loc[has_outcome, "p_graduate"] = cv_probabilities(
+        model, students[GRADUATION_FEATURES], students["graduated"]
+    )
+    others = ~has_outcome & df["mcat_max"].notna()
+    fitted = clone(model).fit(students[GRADUATION_FEATURES], students["graduated"])
+    df.loc[others, "p_graduate"] = fitted.predict_proba(df.loc[others, GRADUATION_FEATURES])[:, 1]
+
+    previous = df[df["cohort"] == "previous"].astype({"admitted": int})
+    admit_model = smf.logit(ADMISSION_FORMULA, data=previous).fit(disp=0)
+    current = df["cohort"] == "current"
+    df["p_admit"] = np.nan
+    df.loc[current, "p_admit"] = admit_model.predict(df[current])
+
+    low, high = students["mcat_max"].min(), students["mcat_max"].max()
+    df["within_model_range"] = df["mcat_max"].between(low, high)
+    return df
+
+
+def graduation_curve(df: pd.DataFrame) -> pd.DataFrame:
+    # Predicted chance of graduating at every highest score the model was trained on.
+    students = df.dropna(subset=["graduated"]).astype({"graduated": int})
+    fitted = graduation_model().fit(students[GRADUATION_FEATURES], students["graduated"])
+    scores = pd.DataFrame({"mcat_max": np.arange(students["mcat_max"].min(), students["mcat_max"].max() + 1)})
+    scores["p_graduate"] = fitted.predict_proba(scores[GRADUATION_FEATURES])[:, 1]
+    return scores
+
+
+def admission_vs_graduation(df: pd.DataFrame) -> pd.DataFrame:
+    # Odds ratios for the same factors in the admission model and the graduation model.
+    # One row per factor and model, so they can be charted side by side.
+    previous = df[df["cohort"] == "previous"].astype({"admitted": int})
+    students = df.dropna(subset=["graduated"]).astype({"graduated": int})
+    tables = {
+        "Admission": odds_ratio_table(smf.logit(ADMISSION_FORMULA, data=previous).fit(disp=0)),
+        "Graduation": odds_ratio_table(smf.logit(GRADUATION_FORMULA, data=students).fit(disp=0)),
+    }
+    return (
+        pd.concat(tables, names=["model", "factor"])
+        .reset_index()
+        .assign(factor=lambda t: t["factor"].map(FEATURE_LABELS))
+    )

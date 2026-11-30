@@ -1,6 +1,12 @@
 # SHSU-GCOM-Data-Analyst-Project
 Using applicant data to predict success in medical school.
 
+## Presentation and report
+- **Slides:** [`presentation/GCOM_Predicting_Success.pptx`](presentation/GCOM_Predicting_Success.pptx)
+- **Written report:** [`presentation/Predicting Success in Medical School Analysis Report.pdf`](presentation/Predicting%20Success%20in%20Medical%20School%20Analysis%20Report.pdf)
+
+The project brief is in [`Project.md`](Project.md).
+
 ## Getting started
 
 ### Requirements
@@ -115,6 +121,7 @@ exports/cleaned_csv/    CSV export of every clean table (created by the pipeline
 exports/query_results/  Saved query outputs
 exports/restricted/     Individual applicant scores (created by the notebook, never committed)
 figures/                Charts for the slides (created by the notebook)
+presentation/           Presentation slides (.pptx) and the analysis report (.pdf)
 sql/queries/            Saved analysis queries
 sql/schema.sql          Table and view definitions
 src/config.py           All file paths
@@ -126,5 +133,6 @@ tests/                  Tests for the cleaning rules and analysis functions
 run_pipeline.py         Runs every step in order
 analysis.ipynb          Statistical analysis and predictive model
 dashboard.py            Streamlit dashboard built on the saved queries
+Project.md              Project brief and evaluation criteria
 requirements.txt        Python packages for the pipeline, notebook, dashboard and tests
 ```

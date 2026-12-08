@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>GCOM Wrapped</title>
   <link rel="canonical" href="https://gcom-wrapped.netlify.app/">
-  <meta name="claude:viewport-fit-sides" content="cover">
 
   <!--
     GCOM Wrapped
@@ -1014,6 +1013,21 @@
         grid-template-columns: minmax(0, 7em) minmax(0, 1fr);
         font-size: 13px;
       }
+    }
+
+    /* Phones: the reveal has the most text on the page, so tighten it to keep all five checks on screen. */
+    @media (max-width: 860px) {
+      .c9 .stage { padding-top: calc(env(safe-area-inset-top, 0px) + 36px); padding-bottom: 16px; }
+      .c9 .split { gap: 14px; }
+      .c9 .kick { margin-bottom: 8px; }
+      .c9 h2 { font-size: clamp(26px, 7vw, 40px); }
+      .c9 .formulas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin-top: 12px; }
+      .c9 .formula { font-size: clamp(15px, 4.2vw, 22px); }
+      .c9 .formula:last-child { grid-column: 1 / -1; }
+      .c9 .note { margin-top: 8px; font-size: 12px; }
+      .checks { gap: 7px; }
+      .checks li { font-size: 13px; line-height: 1.4; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+      .checks li::before { width: 20px; height: 20px; font-size: 12px; }
     }
 
     /* Short phones: drop the extra paragraph so the graphic still fits. */

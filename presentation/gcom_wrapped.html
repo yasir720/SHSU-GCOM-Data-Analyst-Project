@@ -671,6 +671,56 @@
     }
 
 
+    /* ---------- Why not cut people (chapter 8b) ---------- */
+
+    .c8b { background: #6e0f1f; color: #fff3f3; }
+    .c8b .acc { color: var(--lime); }
+
+    .cut-dots {
+      --q: calc((var(--p) - 0.1) * 1.6);
+      grid-template-columns: repeat(24, minmax(0, 1fr));
+      gap: clamp(3px, 0.5vw, 6px);
+    }
+
+    /* Phones: smaller dots, and drop the extra paragraph so the four reasons fit. */
+    @media (max-width: 860px) {
+      .c8b .stage { align-content: start; }
+      .c8b .lede,
+      .c8b .note { display: none; }
+      .cut-dots { grid-template-columns: repeat(34, minmax(0, 1fr)); gap: 2px; }
+      .reasons { gap: 8px; margin-top: 12px; }
+      .reasons div { padding: 10px 12px; font-size: 12.5px; }
+      .reasons b { font-size: 14px; }
+    }
+
+    .cut-dots i { color: rgba(255, 243, 243, 0.55); }
+    .cut-dots i.graduated { color: var(--lime); }
+
+    .reasons {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .reasons div {
+      --in: clamp(0, (var(--p) - var(--d)) * 5, 1);
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 13px;
+      line-height: 1.4;
+      opacity: var(--in);
+      transform: translateY(calc((1 - var(--in)) * 20px));
+    }
+
+    .reasons b {
+      display: block;
+      margin-bottom: 2px;
+      font: 800 16px/1.25 "Inter Tight", sans-serif;
+    }
+
+
     /* ---------- The reveal (chapter 9) ---------- */
 
     .formulas {
@@ -1064,6 +1114,34 @@
   </section>
 
 
+  <!-- 8b. Why the model shouldn't be used to turn people away -->
+  <section class="scene c8b">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">The question everyone asks</p>
+          <h2>Why not just cut the bottom? <span class="acc">1 in 3</span> of them graduated.</h2>
+          <p class="lede">If past classes had turned away everyone the model gave under a 50% chance, 204 of the 659 students would have been cut. 64 of them went on to graduate.</p>
+          <p class="note">Based on cross-validated predictions for the 659 past students.</p>
+        </div>
+        <div class="vis">
+          <div class="dots cut-dots" id="cut-dots" aria-label="204 students below 50 percent, 64 of whom graduated"></div>
+          <div class="legend">
+            <span><i style="background: var(--lime)"></i>Graduated anyway (64)</span>
+            <span><i style="background: rgba(255, 243, 243, 0.55)"></i>Did not graduate (140)</span>
+          </div>
+          <div class="reasons">
+            <div style="--d: 0.35"><b>It still misses failures</b>76 students who failed out scored above the line, about 1 in 3 of all who failed out.</div>
+            <div style="--d: 0.45"><b>It hits the mission hardest</b>Rural and service-area students fall below the line more often: 33% vs 29%, and 34% vs 28%.</div>
+            <div style="--d: 0.55"><b>It never met the rejected</b>The model learned only from admitted students, so it can't say how anyone turned away would have done.</div>
+            <div style="--d: 0.65"><b>Next year, about 21 graduates lost</b>Of the roughly 64 early-outreach admits, about 21 are expected to graduate anyway.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
   <!-- 9. The formula reveal -->
   <section class="scene c9">
     <div class="stage">
@@ -1074,22 +1152,26 @@
           <div class="formulas">
             <p class="formula"><small>Admission</small>max(MCAT) − N(MCAT) + S + R</p>
             <p class="formula"><small>Graduation</small>max(MCAT) + N(MCAT)</p>
+            <p class="formula"><small>Each MCAT score</small>attempt × slope + C + ε</p>
           </div>
-          <p class="note">N: number of attempts. S: service area. R: rural.</p>
+          <p class="note">N: number of attempts. S: service area. R: rural. Slope: your own improvement per attempt. C: your starting level. ε: test-day noise.</p>
         </div>
         <div class="vis">
           <ul class="checks">
             <li style="--d: 0.12">
               <span><b>Highest score drives both.</b> Odds ×1.39 per point for admission, ×1.41 for graduation.</span>
             </li>
-            <li style="--d: 0.24">
+            <li style="--d: 0.22">
               <span><b>Attempts flip sign.</b> −N in admission, +N in graduation: ×0.76 vs ×1.24.</span>
             </li>
-            <li style="--d: 0.36">
+            <li style="--d: 0.32">
               <span><b>Rural and service area help admission</b> (×1.43, ×1.46) and are absent from graduation, where we found no effect (p = 0.44, 0.22).</span>
             </li>
-            <li style="--d: 0.48">
-              <span><b>First attempt appears in neither formula,</b> which is why it scored a coin-flip 0.50.</span>
+            <li style="--d: 0.42">
+              <span><b>Scores really did climb:</b> about +2 points per attempt on average, from 499.7 on attempt 1 to 505.9 on attempt 4.</span>
+            </li>
+            <li style="--d: 0.52">
+              <span><b>First attempt is mostly starting level plus noise.</b> Graduation followed where students ended up, which is why the first score was a coin flip and the highest score won.</span>
             </li>
           </ul>
         </div>
@@ -1293,6 +1375,18 @@
       document.getElementById("admit-dots").innerHTML = html;
     }
 
+    // Chapter 8b: the 204 past students under a 50% predicted chance. The 64 who graduated are lit up.
+    function buildCutDots() {
+      const total = 204;
+      const graduated = 64;
+      let html = "";
+      for (let i = 0; i < total; i++) {
+        const className = i < graduated ? "graduated" : "";
+        html += `<i class="${className}" style="--i: ${(i / total).toFixed(3)}"></i>`;
+      }
+      document.getElementById("cut-dots").innerHTML = html;
+    }
+
     // Chapter 6: the S-curve. Redrawn whenever the box changes size so it always fits.
     function drawCurve() {
       const box = document.getElementById("curve-chart");
@@ -1351,6 +1445,7 @@
     buildGroups();
     buildModels();
     buildAdmitDots();
+    buildCutDots();
 
     const curveResizeWatcher = new ResizeObserver(drawCurve);
     curveResizeWatcher.observe(document.getElementById("curve-chart"));

@@ -1,0 +1,1732 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GCOM Wrapped</title>
+  <link rel="canonical" href="https://gcom-wrapped.netlify.app/">
+  <meta name="claude:viewport-fit-sides" content="cover">
+
+  <!--
+    GCOM Wrapped
+    A "Spotify Wrapped" style recap of the analysis, with Apple-style scroll animations.
+    Live at https://gcom-wrapped.netlify.app
+
+    How it works:
+      - Each chapter is a tall <section class="scene">. Inside it, a .stage sticks to the
+        screen while you scroll through the section, so the chapter stays put and animates.
+      - The script at the bottom works out how far you've scrolled through each scene
+        (0 at the start, 1 at the end) and stores it in a CSS variable called --p.
+      - The CSS uses --p to grow bars, light up dots, draw the curve, and fade things in.
+      - --p defaults to 1, so if the script doesn't run (or the viewer has reduced motion
+        turned on) every chapter simply shows its finished state.
+
+    All numbers come from data/processed/gcom.db and src/analysis.py.
+    Only group totals are shown, never individual applicants.
+  -->
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700;800;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <style>
+    /* ---------- Colors ---------- */
+
+    :root {
+      color-scheme: dark;
+      --p: 1;               /* scroll progress, overwritten per scene by the script */
+
+      --lime: #d4ff3a;
+      --violet: #3a1fd6;
+      --coral: #ff5a3c;
+      --pink: #ff5fa8;
+      --teal: #0c5a48;
+      --yellow: #ffd23f;
+      --blue: #2b45ff;
+      --sky: #7ee0ff;
+      --near-black: #0b0b0d;
+    }
+
+
+    /* ---------- Base ---------- */
+
+    * {
+      box-sizing: border-box;
+      min-width: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--near-black);
+      color: #fff;
+      font: 16px/1.55 Inter, system-ui, sans-serif;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1,
+    h2,
+    .big {
+      margin: 0;
+      font-family: "Inter Tight", Inter, system-ui, sans-serif;
+      font-weight: 900;
+      letter-spacing: -0.035em;
+      line-height: 1;
+    }
+
+    h2 {
+      font-size: clamp(34px, 5.4vw, 72px);
+      text-wrap: balance;
+    }
+
+    p {
+      margin: 0;
+    }
+
+    .kick {
+      margin-bottom: 14px;
+      font-family: "Inter Tight", sans-serif;
+      font-weight: 700;
+      font-size: 15px;
+      opacity: 0.9;
+    }
+
+    .lede {
+      max-width: 34em;
+      margin-top: 18px;
+      font-size: clamp(16px, 1.5vw, 20px);
+      opacity: 0.86;
+    }
+
+    .note {
+      margin-top: 14px;
+      font-size: 13px;
+      opacity: 0.7;
+    }
+
+
+    /* ---------- Scenes ---------- */
+
+    /* A scene is taller than the screen so there's room to scroll while the stage stays pinned. */
+    .scene {
+      position: relative;
+      height: 240vh;
+    }
+
+    .stage {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      overflow: hidden;
+      display: grid;
+      align-items: center;
+      padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
+      padding-bottom: 32px;
+      padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px));
+      padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px));
+    }
+
+    /* Words on the left, graphic on the right. */
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      gap: clamp(24px, 5vw, 80px);
+      align-items: center;
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+
+    /*
+      A pattern used throughout: clamp(0, (var(--p) - START) * SPEED, 1)
+      turns scroll progress into a 0-to-1 value that starts at START and
+      finishes faster when SPEED is bigger. Here the words fade and slide up
+      as soon as the scene pins.
+    */
+    .words {
+      --t: clamp(0, (var(--p) - 0.02) * 6, 1);
+      opacity: var(--t);
+      transform: translateY(calc((1 - var(--t)) * 40px));
+    }
+
+    .vis {
+      width: 100%;
+    }
+
+
+    /* ---------- Story bars at the top (the Wrapped touch) ---------- */
+
+    .bars {
+      position: fixed;
+      z-index: 9;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      gap: 4px;
+      padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+      padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px));
+      padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px));
+      pointer-events: none;
+      mix-blend-mode: difference;   /* stays visible on both light and dark chapters */
+    }
+
+    .bars i {
+      flex: 1;
+      height: 3px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.3);
+      overflow: hidden;
+    }
+
+    .bars i b {
+      display: block;
+      height: 100%;
+      background: #fff;
+      transform-origin: left;
+      transform: scaleX(var(--f, 0));
+    }
+
+
+    /* ---------- Chapter backgrounds ---------- */
+
+    .c1  { background: var(--violet); }
+    .c2  { background: var(--near-black); }
+    .c3  { background: var(--coral); color: #1d0904; }
+    .c4  { background: #15111a; }
+    .c5  { background: var(--teal); color: #effff7; }
+    .c6  { background: #fff; color: #111; }
+    .c7  { background: #1b1c22; }
+    .c8  { background: var(--yellow); color: #1c1500; }
+    .c9  { background: #000; }
+    .c10 { background: var(--violet); height: auto; }
+
+    .c1 .acc,
+    .c2 .acc,
+    .c9 .acc { color: var(--lime); }
+    .c4 .acc { color: var(--pink); }
+    .c5 .acc { color: var(--yellow); }
+    .c6 .acc { color: var(--blue); }
+    .c7 .acc { color: var(--sky); }
+
+
+    /* ---------- Intro ---------- */
+
+    .hero {
+      height: 170vh;
+      background: var(--near-black);
+    }
+
+    .hero .stage {
+      align-content: center;
+      justify-items: center;
+      text-align: center;
+    }
+
+    /* The title shrinks and dims a little as you start scrolling. */
+    .hero h1 {
+      --s: clamp(0, var(--p) * 2.2, 1);
+      font-size: clamp(56px, 13vw, 200px);
+      transform: scale(calc(1 - var(--s) * 0.35));
+      opacity: calc(1 - var(--s) * 0.5);
+    }
+
+    .hero h1 span {
+      color: var(--lime);
+    }
+
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(12px, 4vw, 64px);
+      width: min(100%, 900px);
+      margin-top: clamp(28px, 5vh, 56px);
+    }
+
+    .hero-stats .big {
+      font-size: clamp(36px, 7vw, 96px);
+      color: var(--lime);
+    }
+
+    .hero-stats p {
+      margin-top: 8px;
+      font-size: clamp(13px, 1.4vw, 17px);
+      opacity: 0.8;
+    }
+
+    .scroll-cue {
+      margin-top: clamp(28px, 6vh, 64px);
+      font-size: 14px;
+      opacity: calc(0.7 - var(--p) * 2);
+    }
+
+
+    /* ---------- Data cleaning (chapter 0) ---------- */
+
+    .c0 { background: var(--lime); color: #111; }
+
+    .fixes {
+      display: grid;
+      gap: clamp(10px, 2vh, 18px);
+    }
+
+    /* Each row: the raw spelling gets struck through, then the fixed one slides in. */
+    .fix {
+      --strike: clamp(0, (var(--p) - var(--d)) * 6, 1);
+      --show: clamp(0, (var(--p) - var(--d) - 0.1) * 6, 1);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: 14px;
+      align-items: baseline;
+      font: 800 clamp(24px, 3.2vw, 44px)/1.1 "Inter Tight", sans-serif;
+      letter-spacing: -0.02em;
+    }
+
+    .fix .old {
+      position: relative;
+      justify-self: start;
+      opacity: calc(1 - var(--strike) * 0.55);
+    }
+
+    .fix .old::after {
+      content: "";
+      position: absolute;
+      left: -2px;
+      top: 55%;
+      height: 4px;
+      background: #111;
+      width: calc((100% + 4px) * var(--strike));
+    }
+
+    .fix .arrow {
+      opacity: var(--show);
+    }
+
+    .fix .new {
+      opacity: var(--show);
+      transform: translateX(calc((1 - var(--show)) * 24px));
+    }
+
+    .fix .new small {
+      display: block;
+      margin-top: 4px;
+      font: 500 13px Inter, sans-serif;
+      letter-spacing: 0;
+    }
+
+    .tally {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: clamp(18px, 3vh, 30px);
+      opacity: clamp(0, (var(--p) - 0.5) * 5, 1);
+    }
+
+    .tally > div {
+      padding-top: 10px;
+      border-top: 2px solid #111;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .tally .big {
+      margin-bottom: 4px;
+      font-size: clamp(24px, 2.8vw, 38px);
+    }
+
+    @media (max-width: 520px) {
+      .tally { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+
+    /* ---------- Dot grids (chapters 1 and 8) ---------- */
+
+    .dots {
+      display: grid;
+      gap: clamp(4px, 0.8vw, 10px);
+    }
+
+    /*
+      Each dot has --i, its place in line from 0 to 1. --q is how far along the
+      grid has filled. A dot lights up once --q passes its --i.
+    */
+    .dots i {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: clamp(0.16, (var(--q) - var(--i)) * 28, 1);
+      transform: scale(clamp(0.55, 0.55 + (var(--q) - var(--i)) * 12, 1));
+    }
+
+    .retake-dots {
+      --q: calc((var(--p) - 0.12) * 1.7);
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      max-width: 440px;
+      margin-inline: auto;
+      color: var(--lime);
+    }
+
+    /* The 25 who took it only once stay dim. */
+    .retake-dots i.off {
+      opacity: 0.16;
+      transform: scale(0.55);
+    }
+
+    .admit-dots {
+      --q: calc((var(--p) - 0.1) * 1.5);
+      grid-template-columns: repeat(23, minmax(0, 1fr));
+      gap: clamp(3px, 0.5vw, 6px);
+    }
+
+    .admit-dots i.tier-0 { color: #c2263a; }
+    .admit-dots i.tier-1 { color: #e8730c; }
+    .admit-dots i.tier-2 { color: #1c1500; }
+
+    .tiers {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .tiers .big {
+      font-size: clamp(32px, 4.4vw, 60px);
+    }
+
+    .tiers p {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+
+    /* ---------- Horizontal bars (chapter 2: AUC by MCAT measure) ---------- */
+
+    .rows {
+      display: grid;
+      gap: clamp(12px, 2vh, 20px);
+    }
+
+    .row,
+    .axis {
+      display: grid;
+      grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 3.2em;
+      gap: 12px;
+    }
+
+    .row {
+      align-items: center;
+      font-size: clamp(14px, 1.2vw, 17px);
+    }
+
+    .row .track {
+      position: relative;
+      height: clamp(22px, 3vh, 34px);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    /* --v is the bar's final length (0 to 1); --d is when it starts growing. */
+    .row .fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.55);
+      width: calc(var(--v) * 100% * clamp(0, (var(--p) - var(--d, 0.15)) * 3.2, 1));
+    }
+
+    .row.highlight .fill {
+      background: var(--lime);
+    }
+
+    .row .value {
+      text-align: right;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .axis {
+      margin-top: 6px;
+      font-size: 13px;
+      opacity: 0.65;
+    }
+
+    .axis span {
+      display: flex;
+      justify-content: space-between;
+    }
+
+
+    /* ---------- Columns (chapter 3: graduation by score change) ---------- */
+
+    .columns {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: clamp(8px, 2vw, 24px);
+      align-items: end;
+      height: min(52svh, 440px);
+    }
+
+    .column {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      height: 100%;
+      text-align: center;
+    }
+
+    .column .bar {
+      height: calc(var(--v) * 80% * clamp(0, (var(--p) - var(--d)) * 3.5, 1));
+      border-radius: 10px 10px 4px 4px;
+      background: #1d0904;
+    }
+
+    .column .big {
+      margin-bottom: 8px;
+      font-size: clamp(24px, 3.6vw, 48px);
+      opacity: clamp(0, (var(--p) - var(--d) - 0.12) * 6, 1);
+    }
+
+    .column small {
+      display: block;
+      margin-top: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+
+    /* ---------- Two cards (chapter 4: the plot twist) ---------- */
+
+    .duel {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(10px, 2vw, 24px);
+    }
+
+    .card {
+      --in: clamp(0, (var(--p) - var(--d)) * 5, 1);
+      padding: clamp(18px, 2.4vw, 32px);
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.07);
+      opacity: var(--in);
+      transform: translateY(calc((1 - var(--in)) * 50px));
+    }
+
+    .card.admission  { --d: 0.1; }
+    .card.graduation { --d: 0.35; background: var(--pink); color: #1a0310; }
+
+    .card .big {
+      font-size: clamp(44px, 7vw, 96px);
+    }
+
+    .card p {
+      margin-top: 10px;
+      font-size: 15px;
+      opacity: 0.85;
+    }
+
+    .attempt-rates {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 18px;
+      opacity: clamp(0, (var(--p) - 0.55) * 5, 1);
+    }
+
+    .attempt-rates div {
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.07);
+      text-align: center;
+      font-size: 13px;
+    }
+
+    .attempt-rates b {
+      display: block;
+      margin-bottom: 4px;
+      font: 900 clamp(20px, 2.6vw, 30px)/1 "Inter Tight", sans-serif;
+      color: var(--pink);
+    }
+
+
+    /* ---------- Paired bars (chapter 5: mission check) ---------- */
+
+    .groups {
+      display: grid;
+      gap: clamp(14px, 2.4vh, 24px);
+    }
+
+    .group {
+      display: grid;
+      grid-template-columns: minmax(0, 10em) minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
+      font-size: clamp(14px, 1.1vw, 16px);
+      font-weight: 600;
+    }
+
+    .group .pair {
+      display: grid;
+      gap: 5px;
+    }
+
+    .group .line {
+      position: relative;
+      height: 14px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .group .line b {
+      position: absolute;
+      inset: 0 auto 0 0;
+      border-radius: 7px;
+    }
+
+    .group .line span {
+      position: absolute;
+      top: -2px;
+      right: 6px;
+      font-size: 12px;
+      line-height: 18px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Admission bars grow first, then graduation bars catch up and land level. */
+    .group .admitted b {
+      background: var(--yellow);
+      width: calc(var(--a) * 100% * clamp(0, (var(--p) - 0.12) * 3, 1));
+    }
+
+    .group .admitted span {
+      opacity: clamp(0, (var(--p) - 0.25) * 6, 1);
+    }
+
+    .group .graduated b {
+      background: #effff7;
+      width: calc(var(--g) * 100% * clamp(0, (var(--p) - 0.48) * 3, 1));
+    }
+
+    .group .graduated span {
+      opacity: clamp(0, (var(--p) - 0.6) * 6, 1);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 16px;
+      font-size: 13px;
+    }
+
+    .legend i {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      margin-right: 6px;
+      border-radius: 3px;
+      vertical-align: -1px;
+    }
+
+
+    /* ---------- Graduation curve (chapter 6) ---------- */
+
+    .chart {
+      position: relative;
+      height: min(56svh, 460px);
+    }
+
+    .chart svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    svg text {
+      font: 500 13px Inter, sans-serif;
+      fill: #333;
+      paint-order: stroke;
+      stroke: #fff;
+      stroke-width: 4px;
+    }
+
+    /* pathLength="1" on the path lets the dash offset go from 1 (hidden) to 0 (fully drawn). */
+    .curve {
+      fill: none;
+      stroke: var(--blue);
+      stroke-width: 5;
+      stroke-linecap: round;
+      stroke-dasharray: 1;
+      stroke-dashoffset: calc(1 - clamp(0, (var(--p) - 0.08) * 1.7, 1));
+    }
+
+    .band-dot {
+      fill: #111;
+      opacity: clamp(0, (var(--p) - 0.55) * 5, 1);
+    }
+
+    .callouts {
+      opacity: clamp(0, (var(--p) - 0.7) * 5, 1);
+    }
+
+
+    /* ---------- Model comparison (chapter 7) ---------- */
+
+    .models {
+      display: grid;
+      gap: clamp(16px, 3vh, 28px);
+    }
+
+    .model,
+    .models + .axis {
+      grid-template-columns: minmax(0, 12em) minmax(0, 1fr) 3em;
+    }
+
+    .model {
+      display: grid;
+      gap: 12px;
+      align-items: center;
+      font-size: clamp(14px, 1.1vw, 16px);
+    }
+
+    .model .track {
+      position: relative;
+      height: 24px;
+    }
+
+    .model .track::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    /* The confidence interval: --lo and --hi are positions on the 0.75 to 0.90 scale. */
+    .model .interval {
+      position: absolute;
+      top: 50%;
+      height: 4px;
+      margin-top: -2px;
+      border-radius: 2px;
+      background: rgba(126, 224, 255, 0.45);
+      left: calc(var(--lo) * 100%);
+      width: calc((var(--hi) - var(--lo)) * 100%);
+      opacity: clamp(0, (var(--p) - var(--d)) * 5, 1);
+    }
+
+    /* The dot slides in from the left to its AUC. */
+    .model .dot {
+      position: absolute;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      margin: -9px 0 0 -9px;
+      border-radius: 50%;
+      background: var(--sky);
+      left: calc(var(--x) * 100% * clamp(0, (var(--p) - var(--d)) * 4, 1));
+    }
+
+    .model.highlight .dot {
+      background: var(--lime);
+      box-shadow: 0 0 0 6px rgba(212, 255, 58, 0.2);
+    }
+
+    .model .value {
+      text-align: right;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+
+    /* ---------- Why not cut people (chapter 8b) ---------- */
+
+    .c8b { background: #6e0f1f; color: #fff3f3; }
+    .c8b .acc { color: var(--lime); }
+
+    .cut-dots {
+      --q: calc((var(--p) - 0.1) * 1.6);
+      grid-template-columns: repeat(24, minmax(0, 1fr));
+      gap: clamp(3px, 0.5vw, 6px);
+    }
+
+    /* Phones: smaller dots, and drop the extra paragraph so the four reasons fit. */
+    @media (max-width: 860px) {
+      .c8b .stage { align-content: start; }
+      .c8b .lede,
+      .c8b .note { display: none; }
+      .cut-dots { grid-template-columns: repeat(34, minmax(0, 1fr)); gap: 2px; }
+      .reasons { gap: 8px; margin-top: 12px; }
+      .reasons div { padding: 10px 12px; font-size: 12.5px; }
+      .reasons b { font-size: 14px; }
+    }
+
+    .cut-dots i { color: rgba(255, 243, 243, 0.55); }
+    .cut-dots i.graduated { color: var(--lime); }
+
+    .reasons {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .reasons div {
+      --in: clamp(0, (var(--p) - var(--d)) * 5, 1);
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 13px;
+      line-height: 1.4;
+      opacity: var(--in);
+      transform: translateY(calc((1 - var(--in)) * 20px));
+    }
+
+    .reasons b {
+      display: block;
+      margin-bottom: 2px;
+      font: 800 16px/1.25 "Inter Tight", sans-serif;
+    }
+
+
+    /* ---------- Handle with care (ethics chapter, before the outro) ---------- */
+
+    .c-care { background: #1e2a3a; color: #eef3fa; }
+    .c-care .acc { color: var(--lime); }
+
+    /* Same cards as chapter 8b, a little larger since they are the whole graphic. */
+    .reasons.care {
+      gap: clamp(10px, 1.6vw, 18px);
+      margin-top: 0;
+    }
+
+    .reasons.care div {
+      padding: clamp(14px, 1.8vw, 22px);
+      border-top: 3px solid var(--lime);
+      border-radius: 4px 4px 14px 14px;
+      font-size: clamp(13px, 1.05vw, 15px);
+    }
+
+    .reasons.care b {
+      margin-bottom: 6px;
+      font-size: clamp(16px, 1.5vw, 21px);
+    }
+
+    @media (max-width: 860px) {
+      .c-care .stage { align-content: start; }
+      .c-care .lede { display: none; }
+      .reasons.care div { padding: 10px 12px; font-size: 12.5px; }
+      .reasons.care b { font-size: 14px; margin-bottom: 2px; }
+    }
+
+
+    /* ---------- The reveal (chapter 9) ---------- */
+
+    .formulas {
+      display: grid;
+      gap: 22px;
+      margin-top: 22px;
+    }
+
+    .formula {
+      font: 800 clamp(20px, 2.8vw, 36px)/1.25 "Inter Tight", sans-serif;
+      letter-spacing: -0.02em;
+    }
+
+    .formula small {
+      display: block;
+      margin-bottom: 2px;
+      font: 500 13px Inter, sans-serif;
+      letter-spacing: 0;
+      opacity: 0.7;
+    }
+
+    .checks {
+      display: grid;
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    /* Each check slides in at its own --d. */
+    .checks li {
+      --in: clamp(0, (var(--p) - var(--d)) * 6, 1);
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      font-size: 15px;
+      opacity: var(--in);
+      transform: translateX(calc((1 - var(--in)) * -24px));
+    }
+
+    .checks li::before {
+      content: "✓";
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--lime);
+      color: #000;
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .checks b {
+      font-weight: 600;
+    }
+
+
+    /* ---------- Outro ---------- */
+
+    .c10 .stage {
+      position: relative;
+      height: auto;
+      min-height: 100svh;
+    }
+
+    .outro {
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+
+    .outro h2 {
+      font-size: clamp(48px, 10vw, 150px);
+    }
+
+    .outro h2 span {
+      color: var(--lime);
+    }
+
+    .takeaways {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(12px, 2vw, 28px);
+      margin-top: clamp(28px, 5vh, 56px);
+    }
+
+    .takeaways div {
+      padding-top: 14px;
+      border-top: 2px solid var(--lime);
+      font-size: 16px;
+    }
+
+    .takeaways b {
+      display: block;
+      margin-bottom: 6px;
+      font: 800 20px/1.2 "Inter Tight", sans-serif;
+    }
+
+    .built {
+      max-width: 60em;
+      margin-top: clamp(32px, 6vh, 56px);
+      font-size: 15px;
+      opacity: 0.92;
+    }
+
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .links a {
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: var(--lime);
+      color: #111;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .links a:hover,
+    .links a:focus-visible {
+      background: #fff;
+    }
+
+    .footer {
+      margin-top: 32px;
+      font-size: 13px;
+      opacity: 0.7;
+    }
+
+
+    /* ---------- Tablets and phones ---------- */
+
+    @media (max-width: 860px) {
+      .scene { height: 220vh; }
+
+      .stage {
+        align-items: start;
+        align-content: center;
+      }
+
+      .c4 .stage,
+      .c9 .stage { align-content: start; }
+
+      .split {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 20px;
+        align-content: center;
+      }
+
+      h2 { font-size: clamp(30px, 8vw, 48px); }
+
+      .lede {
+        margin-top: 10px;
+        font-size: 15px;
+      }
+
+      .retake-dots { max-width: min(300px, 38svh); }
+      .columns { height: 30svh; }
+      .chart { height: 36svh; }
+      .takeaways { grid-template-columns: minmax(0, 1fr); }
+      .card .big { font-size: clamp(36px, 11vw, 60px); }
+
+      .row,
+      .axis {
+        grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 3em;
+      }
+
+      .model,
+      .models + .axis {
+        grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 2.8em;
+      }
+
+      .model { font-size: 13px; }
+
+      .group {
+        grid-template-columns: minmax(0, 7em) minmax(0, 1fr);
+        font-size: 13px;
+      }
+    }
+
+    /* Short phones: drop the extra paragraph so the graphic still fits. */
+    @media (max-width: 860px) and (max-height: 760px) {
+      .lede { display: none; }
+      .c9 .lede { display: block; }
+    }
+
+    @media (max-width: 520px) {
+      .attempt-rates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .card p { font-size: 13px; }
+      .admit-dots { grid-template-columns: repeat(18, minmax(0, 1fr)); }
+    }
+
+    /* No pinning or animation: every chapter just shows its finished state. */
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .scene,
+      .hero { height: auto; }
+
+      .stage {
+        position: relative;
+        height: auto;
+        min-height: 100svh;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="bars" id="story-bars" aria-hidden="true"></div>
+
+
+  <!-- Intro -->
+  <section class="scene hero">
+    <div class="stage">
+      <h1>GCOM,<br><span>Wrapped.</span></h1>
+
+      <div class="hero-stats">
+        <div>
+          <div class="big" data-count="2000">2,000</div>
+          <p>applicants</p>
+        </div>
+        <div>
+          <div class="big" data-count="659">659</div>
+          <p>admitted students, all with outcomes</p>
+        </div>
+        <div>
+          <div class="big" data-count="4998">4,998</div>
+          <p>MCAT attempts</p>
+        </div>
+      </div>
+
+      <p class="scroll-cue">Scroll to see what the data said ↓</p>
+    </div>
+  </section>
+
+
+  <!-- 0. Data cleaning (entries from the cleaning_log table) -->
+  <section class="scene c0">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Before the numbers</p>
+          <h2>Cleaned before counted.</h2>
+          <p class="lede">The raw files misspelled three county names, listed one county twice, and spread each applicant's MCAT scores across up to four rows. Every fix was logged so it can be checked.</p>
+          <p class="note">Every change is recorded in the cleaning_log table and checked by automated tests.</p>
+        </div>
+        <div class="vis">
+          <div class="fixes">
+            <div class="fix" style="--d: 0.08">
+              <span class="old">Gwinett</span><span class="arrow">→</span>
+              <span class="new">Gwinnett<small>329 rows</small></span>
+            </div>
+            <div class="fix" style="--d: 0.2">
+              <span class="old">albany</span><span class="arrow">→</span>
+              <span class="new">Albany<small>350 rows</small></span>
+            </div>
+            <div class="fix" style="--d: 0.32">
+              <span class="old">worchester</span><span class="arrow">→</span>
+              <span class="new">Worcester<small>333 rows</small></span>
+            </div>
+          </div>
+          <div class="tally">
+            <div><div class="big">1</div>duplicate county row dropped</div>
+            <div><div class="big">659/659</div>admits matched to an outcome</div>
+            <div><div class="big">0</div>blank fields</div>
+            <div><div class="big">4,998</div>MCAT attempts kept, none discarded</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 1. Retakes -->
+  <section class="scene c1">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Most-retaken test</p>
+          <h2><span class="acc">3 in 4</span> applicants took the MCAT more than once.</h2>
+          <p class="lede">Some took it four times. So which score should count: the first, the latest, the average, or the best?</p>
+          <p class="note">74% of previous applicants and 79% of current applicants retook it.</p>
+        </div>
+        <div class="vis">
+          <div class="dots retake-dots" id="retake-dots" aria-label="75 of 100 dots lit"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 2. Which MCAT score predicts graduation -->
+  <section class="scene c2">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">The score that mattered</p>
+          <h2>Your first attempt predicted <span class="acc">nothing.</span></h2>
+          <p class="lede">We scored each MCAT measure by how well it separates students who graduated from those who didn't (AUC). The first attempt scored 0.50, a coin flip. The highest score scored 0.84.</p>
+        </div>
+        <div class="vis">
+          <div class="rows" id="auc-rows"></div>
+          <div class="axis">
+            <span></span>
+            <span><em>0.50 coin flip</em><em>1.00 perfect</em></span>
+            <span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 3. Score improvement -->
+  <section class="scene c3">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Top climbers</p>
+          <h2>Improved by more than 10 points? <span>90%</span> graduated.</h2>
+          <p class="lede">The bigger the jump from first to last attempt, the more likely a student was to finish.</p>
+          <p class="note">Graduation rate by change in score, 659 students.</p>
+        </div>
+        <div class="vis">
+          <div class="columns" id="change-columns"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 4. Retakes: admissions vs graduation -->
+  <section class="scene c4">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Plot twist</p>
+          <h2>Admissions <span class="acc">penalized</span> retakes. Retakers graduated more often.</h2>
+          <p class="lede">Compared at the same highest score, each extra attempt lowered the odds of getting in but raised the odds of graduating.</p>
+        </div>
+        <div class="vis">
+          <div class="duel">
+            <div class="card admission">
+              <div class="big">×0.76</div>
+              <p>odds of <b>admission</b> per extra attempt</p>
+            </div>
+            <div class="card graduation">
+              <div class="big">×1.24</div>
+              <p>odds of <b>graduating</b> per extra attempt</p>
+            </div>
+          </div>
+          <div class="attempt-rates" id="attempt-rates"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 5. Rural and service area -->
+  <section class="scene c5">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Mission check</p>
+          <h2>Rural and local students got in <span class="acc">more often.</span> They graduated just as often.</h2>
+          <p class="lede">The mission preference shows up in admissions, and those students did as well as everyone else: about 67% graduated in every group. That matters, because rural areas are short of doctors, and doctors often practice near where they grew up.</p>
+        </div>
+        <div class="vis">
+          <div class="groups" id="groups"></div>
+          <div class="legend">
+            <span><i style="background: var(--yellow)"></i>Admitted</span>
+            <span><i style="background: #effff7"></i>Graduated, of those admitted</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 6. Graduation curve -->
+  <section class="scene c6">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">The 515 club</p>
+          <h2>Every student who reached 515 graduated. <span class="acc">All 79.</span></h2>
+          <p class="lede">The chance of graduating climbs steeply with the highest score, from about 1 in 10 at 499 to about 1 in 2 at 505 and almost certain past 512.</p>
+          <p class="note">Line: model prediction. Dots: actual rate in each 5-point band, sized by students.</p>
+        </div>
+        <div class="vis">
+          <div class="chart" id="curve-chart"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 7. Model comparison -->
+  <section class="scene c7">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Simple beats fancy</p>
+          <h2>A one-variable model <span class="acc">matched</span> the complex ones.</h2>
+          <p class="lede">Logistic regression on the highest score alone did as well as random forest and gradient boosting using every feature. It's also the one you can explain in a sentence.</p>
+          <p class="note">Cross-validated AUC with 95% bootstrap interval. Brier score 0.148.</p>
+        </div>
+        <div class="vis">
+          <div class="models" id="models"></div>
+          <div class="axis">
+            <span></span>
+            <span><em>0.75</em><em>0.90</em></span>
+            <span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 8. Next year's class -->
+  <section class="scene c8">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Next year's class</p>
+          <h2>About 230 admits. About 64 could use help early.</h2>
+          <p class="lede">Applying past admission patterns to the 500 current applicants, then the graduation model to each expected admit, sorts them into three support tiers.</p>
+          <p class="note">The 7 applicants with best scores of 486 to 491 sit below the scores the model learned from, so they aren't scored.</p>
+        </div>
+        <div class="vis">
+          <div class="dots admit-dots" id="admit-dots" aria-label="230 expected admits by support tier"></div>
+          <div class="tiers">
+            <div>
+              <div class="big" style="color: #c2263a">64</div>
+              <p>Early outreach<br>under 50% chance</p>
+            </div>
+            <div>
+              <div class="big" style="color: #e8730c">72</div>
+              <p>Check-in<br>50 to 80%</p>
+            </div>
+            <div>
+              <div class="big">93</div>
+              <p>Standard support<br>80% or more</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 8b. Why the model shouldn't be used to turn people away -->
+  <section class="scene c8b">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">The question everyone asks</p>
+          <h2>Why not just cut the bottom? <span class="acc">1 in 3</span> of them graduated.</h2>
+          <p class="lede">If past classes had turned away everyone the model gave under a 50% chance, 204 of the 659 students would have been cut. 64 of them went on to graduate.</p>
+          <p class="note">Based on cross-validated predictions for the 659 past students.</p>
+        </div>
+        <div class="vis">
+          <div class="dots cut-dots" id="cut-dots" aria-label="204 students below 50 percent, 64 of whom graduated"></div>
+          <div class="legend">
+            <span><i style="background: var(--lime)"></i>Graduated anyway (64)</span>
+            <span><i style="background: rgba(255, 243, 243, 0.55)"></i>Did not graduate (140)</span>
+          </div>
+          <div class="reasons">
+            <div style="--d: 0.35"><b>It still misses failures</b>76 students who failed out scored above the line, about 1 in 3 of all who failed out.</div>
+            <div style="--d: 0.45"><b>It hits the mission hardest</b>Rural and service-area students fall below the line more often: 33% vs 29%, and 34% vs 28%.</div>
+            <div style="--d: 0.55"><b>It never met the rejected</b>The model learned only from admitted students, so it can't say how anyone turned away would have done.</div>
+            <div style="--d: 0.65"><b>Next year, about 21 graduates lost</b>Of the roughly 64 early-outreach admits, about 21 are expected to graduate anyway.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 9. The formula reveal -->
+  <section class="scene c9">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Bonus track: the reveal</p>
+          <h2>The data was synthetic. The models found the <span class="acc">recipe.</span></h2>
+          <div class="formulas">
+            <p class="formula"><small>Admission</small>max(MCAT) − N(MCAT) + S + R</p>
+            <p class="formula"><small>Graduation</small>max(MCAT) + N(MCAT)</p>
+            <p class="formula"><small>Each MCAT score</small>attempt × slope + C + ε</p>
+          </div>
+          <p class="note">N: number of attempts. S: service area. R: rural. Slope: your own improvement per attempt. C: your starting level. ε: test-day noise.</p>
+        </div>
+        <div class="vis">
+          <ul class="checks">
+            <li style="--d: 0.12">
+              <span><b>Highest score drives both.</b> Odds ×1.39 per point for admission, ×1.41 for graduation.</span>
+            </li>
+            <li style="--d: 0.22">
+              <span><b>Attempts flip sign.</b> −N in admission, +N in graduation: ×0.76 vs ×1.24.</span>
+            </li>
+            <li style="--d: 0.32">
+              <span><b>Rural and service area help admission</b> (×1.43, ×1.46) and are absent from graduation, where we found no effect (p = 0.44, 0.22).</span>
+            </li>
+            <li style="--d: 0.42">
+              <span><b>Scores really did climb:</b> about +2 points per attempt on average, from 499.7 on attempt 1 to 505.9 on attempt 4.</span>
+            </li>
+            <li style="--d: 0.52">
+              <span><b>First attempt is mostly starting level plus noise.</b> Graduation followed where students ended up, which is why the first score was a coin flip and the highest score won.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- Ethics: guardrails before anyone uses the model -->
+  <section class="scene c-care">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Before anyone uses this</p>
+          <h2>Handle with <span class="acc">care.</span></h2>
+          <p class="lede">A model that predicts who graduates touches money, identity and trust. These four guardrails matter as much as the AUC.</p>
+        </div>
+        <div class="vis">
+          <div class="reasons care">
+            <div style="--d: 0.1"><b>Retakes cost money</b>Each MCAT attempt costs hundreds of dollars plus months of prep. Counting the best score helps those who can afford to try again, so pair it with fee assistance.</div>
+            <div style="--d: 0.22"><b>A label can stick</b>"Early outreach" should feel like an offer, not a warning. Make support open to everyone, and keep tiers out of grading and faculty files.</div>
+            <div style="--d: 0.34"><b>The data can't see everyone</b>There's no race, income, gender or first-generation status here, so fairness could only be checked for rural and service-area students.</div>
+            <div style="--d: 0.46"><b>People decide, not the model</b>Faculty set the cut-offs, review them every year, and tell students how predictions are used. The model informs; it never decides.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- Outro -->
+  <section class="scene c10">
+    <div class="stage">
+      <div class="outro">
+        <h2>Support,<br><span>not screening.</span></h2>
+        <div class="takeaways">
+          <div>
+            <b>Count the best score</b>
+            Highest MCAT is the strongest single signal of who finishes.
+          </div>
+          <div>
+            <b>Stop penalizing retakes</b>
+            Persistence predicted graduation; admissions treated it as a warning.
+          </div>
+          <div>
+            <b>Reach out early</b>
+            Use predictions to offer help to about 64 incoming students, never to turn anyone away.
+          </div>
+        </div>
+        <div class="built">
+          <p><b>How it was built.</b> Python and pandas clean the raw files into a SQLite database with saved SQL queries. Models are logistic regression (statsmodels and scikit-learn), checked with 5-fold cross-validation, bootstrap intervals and calibration (every group within about 4 points). 21 automated tests and a Streamlit dashboard sit alongside.</p>
+          <p class="links">
+            <a href="https://github.com/yasir720/SHSU-GCOM-Data-Analyst-Project">Code on GitHub</a>
+            <a href="https://github.com/yasir720/SHSU-GCOM-Data-Analyst-Project/blob/main/presentation/Predicting%20Success%20in%20Medical%20School%20Analysis%20Report.pdf">Written report (PDF)</a>
+          </p>
+        </div>
+        <p class="footer">GCOM data analyst project. Group totals only; no individual scores are shown.</p>
+      </div>
+    </div>
+  </section>
+
+
+  <script>
+    // ---------- Data (group totals from gcom.db and src/analysis.py) ----------
+
+    // Chapter 2: cross-validated AUC for each MCAT measure.
+    const aucByMeasure = [
+      { label: "Highest score", auc: 0.844 },
+      { label: "Most recent",   auc: 0.754 },
+      { label: "Average",       auc: 0.730 },
+      { label: "Attempts",      auc: 0.707 },
+      { label: "Change",        auc: 0.679 },
+      { label: "First attempt", auc: 0.503 },
+    ];
+
+    // Chapter 3: graduation rate by change from first to last attempt.
+    const graduationByChange = [
+      { label: "No change",     rate: 0.521, students: 240 },
+      { label: "+1 to +5",      rate: 0.540, students: 113 },
+      { label: "+6 to +10",     rate: 0.766, students: 141 },
+      { label: "More than +10", rate: 0.903, students: 165 },
+    ];
+
+    // Chapter 4: graduation rate by number of attempts.
+    const graduationByAttempts = [
+      { attempts: 1, rate: 38 },
+      { attempts: 2, rate: 54 },
+      { attempts: 3, rate: 70 },
+      { attempts: 4, rate: 86 },
+    ];
+
+    // Chapter 5: admission and graduation rates by background (previous applicants).
+    const groupRates = [
+      { label: "Non-rural, outside", admitted: 0.385, graduated: 0.679 },
+      { label: "Non-rural, in area", admitted: 0.434, graduated: 0.675 },
+      { label: "Rural, outside",     admitted: 0.444, graduated: 0.678 },
+      { label: "Rural, in area",     admitted: 0.520, graduated: 0.656 },
+    ];
+
+    // Chapter 6: predicted chance of graduating for highest scores 493 to 524 (graduation_curve()).
+    const curveStart = 493;
+    const curveEnd = 524;
+    const predictedGraduation = [
+      0.013, 0.018, 0.026, 0.037, 0.051, 0.072, 0.100, 0.137, 0.185, 0.245, 0.317,
+      0.399, 0.487, 0.576, 0.660, 0.735, 0.799, 0.850, 0.890, 0.921, 0.943, 0.960,
+      0.971, 0.980, 0.986, 0.990, 0.993, 0.995, 0.997, 0.998, 0.998, 0.999,
+    ];
+
+    // Chapter 6: actual graduation rate in each 5-point band of highest score (plotted at the band's middle).
+    const actualByBand = [
+      { score: 492, rate: 0.000,  students: 2 },
+      { score: 497, rate: 0.0625, students: 16 },
+      { score: 502, rate: 0.291,  students: 134 },
+      { score: 507, rate: 0.633,  students: 240 },
+      { score: 512, rate: 0.915,  students: 188 },
+      { score: 517, rate: 1.000,  students: 68 },
+      { score: 522, rate: 1.000,  students: 11 },
+    ];
+
+    // Chapter 7: cross-validated AUC and 95% bootstrap interval for each model.
+    const modelResults = [
+      { label: "LR, highest score only", auc: 0.844, low: 0.813, high: 0.875 },
+      { label: "LR, all features",       auc: 0.839, low: 0.807, high: 0.871 },
+      { label: "Random forest",          auc: 0.833, low: 0.800, high: 0.866 },
+      { label: "Gradient boosting",      auc: 0.809, low: 0.775, high: 0.844 },
+    ];
+
+    // Chapter 8: expected admits in each support tier.
+    const admitsByTier = [64, 72, 93];
+
+
+    // ---------- Build the graphics ----------
+
+    function percent(value) {
+      return Math.round(value * 100) + "%";
+    }
+
+    // Chapter 1: 100 dots, 75 of them light up in order.
+    function buildRetakeDots() {
+      let html = "";
+      for (let i = 0; i < 100; i++) {
+        if (i < 75) {
+          html += `<i style="--i: ${(i / 75).toFixed(3)}"></i>`;
+        } else {
+          html += `<i class="off"></i>`;
+        }
+      }
+      document.getElementById("retake-dots").innerHTML = html;
+    }
+
+    // Chapter 2: bars measured from 0.50 (coin flip) to 1.00 (perfect).
+    function buildAucRows() {
+      const html = aucByMeasure.map((row, i) => {
+        const length = (row.auc - 0.5) / 0.5;
+        const startAt = 0.12 + i * 0.06;
+        const highlight = i === 0 ? " highlight" : "";
+        return `
+          <div class="row${highlight}" style="--v: ${length.toFixed(3)}; --d: ${startAt.toFixed(2)}">
+            <span>${row.label}</span>
+            <div class="track"><div class="fill"></div></div>
+            <span class="value">${row.auc.toFixed(2)}</span>
+          </div>`;
+      });
+      document.getElementById("auc-rows").innerHTML = html.join("");
+    }
+
+    // Chapter 3: one column per score-change group, each starting a little later than the last.
+    function buildChangeColumns() {
+      const html = graduationByChange.map((group, i) => {
+        const startAt = 0.1 + i * 0.1;
+        return `
+          <div class="column" style="--v: ${group.rate}; --d: ${startAt.toFixed(2)}">
+            <div class="big">${percent(group.rate)}</div>
+            <div class="bar"></div>
+            <small>${group.label}<br><span style="font-weight: 400">${group.students} students</span></small>
+          </div>`;
+      });
+      document.getElementById("change-columns").innerHTML = html.join("");
+    }
+
+    // Chapter 4: small tiles under the two cards.
+    function buildAttemptRates() {
+      const html = graduationByAttempts.map(item => {
+        const word = item.attempts === 1 ? "attempt" : "attempts";
+        return `<div><b>${item.rate}%</b>${item.attempts} ${word}</div>`;
+      });
+      document.getElementById("attempt-rates").innerHTML = html.join("");
+    }
+
+    // Chapter 5: an admitted bar and a graduated bar for each group.
+    function buildGroups() {
+      const html = groupRates.map(group => `
+        <div class="group" style="--a: ${group.admitted}; --g: ${group.graduated}">
+          <span>${group.label}</span>
+          <div class="pair">
+            <div class="line admitted"><b></b><span>${percent(group.admitted)}</span></div>
+            <div class="line graduated"><b></b><span>${percent(group.graduated)}</span></div>
+          </div>
+        </div>`);
+      document.getElementById("groups").innerHTML = html.join("");
+    }
+
+    // Chapter 7: dot and interval on a 0.75 to 0.90 scale.
+    function buildModels() {
+      const position = auc => ((auc - 0.75) / 0.15).toFixed(3);
+      const html = modelResults.map((model, i) => {
+        const startAt = 0.12 + i * 0.08;
+        const highlight = i === 0 ? " highlight" : "";
+        return `
+          <div class="model${highlight}" style="--x: ${position(model.auc)}; --lo: ${position(model.low)}; --hi: ${position(model.high)}; --d: ${startAt.toFixed(2)}">
+            <span>${model.label}</span>
+            <div class="track"><div class="interval"></div><div class="dot"></div></div>
+            <span class="value">${model.auc.toFixed(3)}</span>
+          </div>`;
+      });
+      document.getElementById("models").innerHTML = html.join("");
+    }
+
+    // Chapter 8: one dot per expected admit, colored by tier.
+    function buildAdmitDots() {
+      const total = admitsByTier.reduce((sum, n) => sum + n, 0);
+      let html = "";
+      let index = 0;
+      admitsByTier.forEach((count, tier) => {
+        for (let i = 0; i < count; i++) {
+          html += `<i class="tier-${tier}" style="--i: ${(index / total).toFixed(3)}"></i>`;
+          index++;
+        }
+      });
+      document.getElementById("admit-dots").innerHTML = html;
+    }
+
+    // Chapter 8b: the 204 past students under a 50% predicted chance. The 64 who graduated are lit up.
+    function buildCutDots() {
+      const total = 204;
+      const graduated = 64;
+      let html = "";
+      for (let i = 0; i < total; i++) {
+        const className = i < graduated ? "graduated" : "";
+        html += `<i class="${className}" style="--i: ${(i / total).toFixed(3)}"></i>`;
+      }
+      document.getElementById("cut-dots").innerHTML = html;
+    }
+
+    // Chapter 6: the S-curve. Redrawn whenever the box changes size so it always fits.
+    function drawCurve() {
+      const box = document.getElementById("curve-chart");
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      const margin = { left: 40, right: 12, top: 12, bottom: 30 };
+
+      const x = score => margin.left + (score - curveStart) / (curveEnd - curveStart) * (width - margin.left - margin.right);
+      const y = rate => margin.top + (1 - rate) * (height - margin.top - margin.bottom);
+
+      const path = predictedGraduation
+        .map((rate, i) => `${i === 0 ? "M" : "L"}${x(curveStart + i).toFixed(1)},${y(rate).toFixed(1)}`)
+        .join("");
+
+      // Fewer score labels on narrow screens so they don't crowd.
+      const scoreTicks = width < 520 ? [495, 505, 515] : [495, 500, 505, 510, 515, 520];
+      const xLabels = scoreTicks
+        .map(score => `<text x="${x(score)}" y="${height - 8}" text-anchor="middle">${score}</text>`)
+        .join("");
+
+      const gridLines = [0, 0.5, 1]
+        .map(rate => `
+          <line x1="${margin.left}" x2="${width - margin.right}" y1="${y(rate)}" y2="${y(rate)}" stroke="#ddd"/>
+          <text x="${margin.left - 8}" y="${y(rate) + 4}" text-anchor="end">${rate * 100}%</text>`)
+        .join("");
+
+      const bandDots = actualByBand
+        .map(band => {
+          const radius = 3 + Math.sqrt(band.students) * 0.7;
+          return `<circle class="band-dot" cx="${x(band.score)}" cy="${y(band.rate)}" r="${radius.toFixed(1)}" fill-opacity=".18" stroke="#111" stroke-opacity=".5"/>`;
+        })
+        .join("");
+
+      const callouts = `
+        <g class="callouts">
+          <circle cx="${x(505)}" cy="${y(0.487)}" r="6" fill="#2b45ff"/>
+          <text x="${x(505) + 12}" y="${y(0.487) + 5}">505: 49%</text>
+          <circle cx="${x(515)}" cy="${y(0.971)}" r="6" fill="#2b45ff"/>
+          <text x="${x(515) + 10}" y="${y(0.971) + 28}">515: 97%</text>
+        </g>`;
+
+      box.innerHTML = `
+        <svg role="img" aria-label="Chance of graduating rises from 1% at a highest score of 493 to 99% at 524">
+          ${gridLines}
+          ${xLabels}
+          ${bandDots}
+          <path class="curve" pathLength="1" d="${path}"/>
+          ${callouts}
+        </svg>`;
+    }
+
+    buildRetakeDots();
+    buildAucRows();
+    buildChangeColumns();
+    buildAttemptRates();
+    buildGroups();
+    buildModels();
+    buildAdmitDots();
+    buildCutDots();
+
+    const curveResizeWatcher = new ResizeObserver(drawCurve);
+    curveResizeWatcher.observe(document.getElementById("curve-chart"));
+
+
+    // ---------- Scroll animation ----------
+
+    const scenes = Array.from(document.querySelectorAll(".scene"));
+    const storyBars = document.getElementById("story-bars");
+    storyBars.innerHTML = scenes.map(() => "<i><b></b></i>").join("");
+    const storyBarFills = Array.from(storyBars.querySelectorAll("b"));
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Intro numbers count up from zero when the page loads.
+    function countUpIntroNumbers() {
+      const numbers = Array.from(document.querySelectorAll("[data-count]"));
+      const duration = 1600;
+      const startTime = performance.now();
+
+      function step(now) {
+        const elapsed = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - (1 - elapsed) ** 3;   // fast start, gentle finish
+        numbers.forEach(el => {
+          const value = Number(el.dataset.count) * eased;
+          el.textContent = Math.round(value).toLocaleString("en-US");
+        });
+        if (elapsed < 1) requestAnimationFrame(step);
+      }
+
+      requestAnimationFrame(step);
+    }
+
+    // Works out how far through each scene the reader is and passes it to the CSS as --p.
+    function updateScrollProgress() {
+      const screenHeight = window.innerHeight;
+
+      scenes.forEach((scene, i) => {
+        const box = scene.getBoundingClientRect();
+        const scrollableDistance = Math.max(1, box.height - screenHeight);
+        const progress = Math.min(1, Math.max(0, -box.top / scrollableDistance));
+
+        // Only touch scenes near the screen; the rest keep their last value.
+        const isNearScreen = box.bottom > -screenHeight && box.top < screenHeight * 2;
+        if (isNearScreen) {
+          scene.style.setProperty("--p", progress.toFixed(4));
+        }
+
+        // The outro isn't pinned, so its story bar fills once it's halfway up the screen.
+        const isOutro = scene.classList.contains("c10");
+        const barFill = isOutro ? (box.top < screenHeight * 0.5 ? 1 : 0) : progress;
+        storyBarFills[i].style.setProperty("--f", barFill.toFixed(3));
+      });
+    }
+
+    if (reduceMotion) {
+      // Everything already shows its finished state, so just fill the story bars.
+      storyBarFills.forEach(bar => bar.style.setProperty("--f", 1));
+    } else {
+      countUpIntroNumbers();
+
+      // Update at most once per frame, however many scroll events fire.
+      let updateQueued = false;
+      window.addEventListener("scroll", () => {
+        if (!updateQueued) {
+          updateQueued = true;
+          requestAnimationFrame(() => {
+            updateQueued = false;
+            updateScrollProgress();
+          });
+        }
+      }, { passive: true });
+
+      window.addEventListener("resize", updateScrollProgress);
+      updateScrollProgress();
+    }
+  </script>
+
+</body>
+</html>

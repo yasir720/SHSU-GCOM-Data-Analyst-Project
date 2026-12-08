@@ -4,6 +4,7 @@ Using applicant data to predict success in medical school.
 ## Presentation and report
 - **Slides:** [`presentation/GCOM_Predicting_Success.pptx`](presentation/GCOM_Predicting_Success.pptx)
 - **Written report:** [`presentation/Predicting Success in Medical School Analysis Report.pdf`](presentation/Predicting%20Success%20in%20Medical%20School%20Analysis%20Report.pdf)
+- **GCOM Wrapped:** [gcom-wrapped.netlify.app](https://gcom-wrapped.netlify.app), a scroll-animated recap of the findings in the style of Spotify Wrapped. The source is [`presentation/gcom_wrapped.html`](presentation/gcom_wrapped.html).
 
 The project brief is in [`Project.md`](Project.md).
 
@@ -121,7 +122,7 @@ exports/cleaned_csv/    CSV export of every clean table (created by the pipeline
 exports/query_results/  Saved query outputs
 exports/restricted/     Individual applicant scores (created by the notebook, never committed)
 figures/                Charts for the slides (created by the notebook)
-presentation/           Presentation slides (.pptx) and the analysis report (.pdf)
+presentation/           Presentation slides (.pptx), the analysis report (.pdf), and the GCOM Wrapped page (.html)
 sql/queries/            Saved analysis queries
 sql/schema.sql          Table and view definitions
 src/config.py           All file paths

@@ -264,6 +264,85 @@
     }
 
 
+    /* ---------- Data cleaning (chapter 0) ---------- */
+
+    .c0 { background: var(--lime); color: #111; }
+
+    .fixes {
+      display: grid;
+      gap: clamp(10px, 2vh, 18px);
+    }
+
+    /* Each row: the raw spelling gets struck through, then the fixed one slides in. */
+    .fix {
+      --strike: clamp(0, (var(--p) - var(--d)) * 6, 1);
+      --show: clamp(0, (var(--p) - var(--d) - 0.1) * 6, 1);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: 14px;
+      align-items: baseline;
+      font: 800 clamp(24px, 3.2vw, 44px)/1.1 "Inter Tight", sans-serif;
+      letter-spacing: -0.02em;
+    }
+
+    .fix .old {
+      position: relative;
+      justify-self: start;
+      opacity: calc(1 - var(--strike) * 0.55);
+    }
+
+    .fix .old::after {
+      content: "";
+      position: absolute;
+      left: -2px;
+      top: 55%;
+      height: 4px;
+      background: #111;
+      width: calc((100% + 4px) * var(--strike));
+    }
+
+    .fix .arrow {
+      opacity: var(--show);
+    }
+
+    .fix .new {
+      opacity: var(--show);
+      transform: translateX(calc((1 - var(--show)) * 24px));
+    }
+
+    .fix .new small {
+      display: block;
+      margin-top: 4px;
+      font: 500 13px Inter, sans-serif;
+      letter-spacing: 0;
+    }
+
+    .tally {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: clamp(18px, 3vh, 30px);
+      opacity: clamp(0, (var(--p) - 0.5) * 5, 1);
+    }
+
+    .tally > div {
+      padding-top: 10px;
+      border-top: 2px solid #111;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .tally .big {
+      margin-bottom: 4px;
+      font-size: clamp(24px, 2.8vw, 38px);
+    }
+
+    @media (max-width: 520px) {
+      .tally { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+
     /* ---------- Dot grids (chapters 1 and 8) ---------- */
 
     .dots {
@@ -721,6 +800,37 @@
     }
 
 
+    /* ---------- Handle with care (ethics chapter, before the outro) ---------- */
+
+    .c-care { background: #1e2a3a; color: #eef3fa; }
+    .c-care .acc { color: var(--lime); }
+
+    /* Same cards as chapter 8b, a little larger since they are the whole graphic. */
+    .reasons.care {
+      gap: clamp(10px, 1.6vw, 18px);
+      margin-top: 0;
+    }
+
+    .reasons.care div {
+      padding: clamp(14px, 1.8vw, 22px);
+      border-top: 3px solid var(--lime);
+      border-radius: 4px 4px 14px 14px;
+      font-size: clamp(13px, 1.05vw, 15px);
+    }
+
+    .reasons.care b {
+      margin-bottom: 6px;
+      font-size: clamp(16px, 1.5vw, 21px);
+    }
+
+    @media (max-width: 860px) {
+      .c-care .stage { align-content: start; }
+      .c-care .lede { display: none; }
+      .reasons.care div { padding: 10px 12px; font-size: 12.5px; }
+      .reasons.care b { font-size: 14px; margin-bottom: 2px; }
+    }
+
+
     /* ---------- The reveal (chapter 9) ---------- */
 
     .formulas {
@@ -821,8 +931,36 @@
       font: 800 20px/1.2 "Inter Tight", sans-serif;
     }
 
+    .built {
+      max-width: 60em;
+      margin-top: clamp(32px, 6vh, 56px);
+      font-size: 15px;
+      opacity: 0.92;
+    }
+
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .links a {
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: var(--lime);
+      color: #111;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .links a:hover,
+    .links a:focus-visible {
+      background: #fff;
+    }
+
     .footer {
-      margin-top: 48px;
+      margin-top: 32px;
       font-size: 13px;
       opacity: 0.7;
     }
@@ -935,6 +1073,43 @@
   </section>
 
 
+  <!-- 0. Data cleaning (entries from the cleaning_log table) -->
+  <section class="scene c0">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Before the numbers</p>
+          <h2>Cleaned before counted.</h2>
+          <p class="lede">The raw files misspelled three county names, listed one county twice, and spread each applicant's MCAT scores across up to four rows. Every fix was logged so it can be checked.</p>
+          <p class="note">Every change is recorded in the cleaning_log table and checked by automated tests.</p>
+        </div>
+        <div class="vis">
+          <div class="fixes">
+            <div class="fix" style="--d: 0.08">
+              <span class="old">Gwinett</span><span class="arrow">→</span>
+              <span class="new">Gwinnett<small>329 rows</small></span>
+            </div>
+            <div class="fix" style="--d: 0.2">
+              <span class="old">albany</span><span class="arrow">→</span>
+              <span class="new">Albany<small>350 rows</small></span>
+            </div>
+            <div class="fix" style="--d: 0.32">
+              <span class="old">worchester</span><span class="arrow">→</span>
+              <span class="new">Worcester<small>333 rows</small></span>
+            </div>
+          </div>
+          <div class="tally">
+            <div><div class="big">1</div>duplicate county row dropped</div>
+            <div><div class="big">659/659</div>admits matched to an outcome</div>
+            <div><div class="big">0</div>blank fields</div>
+            <div><div class="big">4,998</div>MCAT attempts kept, none discarded</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
   <!-- 1. Retakes -->
   <section class="scene c1">
     <div class="stage">
@@ -1027,7 +1202,7 @@
         <div class="words">
           <p class="kick">Mission check</p>
           <h2>Rural and local students got in <span class="acc">more often.</span> They graduated just as often.</h2>
-          <p class="lede">The mission preference shows up in admissions, and those students did as well as everyone else: about 67% graduated in every group.</p>
+          <p class="lede">The mission preference shows up in admissions, and those students did as well as everyone else: about 67% graduated in every group. That matters, because rural areas are short of doctors, and doctors often practice near where they grew up.</p>
         </div>
         <div class="vis">
           <div class="groups" id="groups"></div>
@@ -1180,6 +1355,28 @@
   </section>
 
 
+  <!-- Ethics: guardrails before anyone uses the model -->
+  <section class="scene c-care">
+    <div class="stage">
+      <div class="split">
+        <div class="words">
+          <p class="kick">Before anyone uses this</p>
+          <h2>Handle with <span class="acc">care.</span></h2>
+          <p class="lede">A model that predicts who graduates touches money, identity and trust. These four guardrails matter as much as the AUC.</p>
+        </div>
+        <div class="vis">
+          <div class="reasons care">
+            <div style="--d: 0.1"><b>Retakes cost money</b>Each MCAT attempt costs hundreds of dollars plus months of prep. Counting the best score helps those who can afford to try again, so pair it with fee assistance.</div>
+            <div style="--d: 0.22"><b>A label can stick</b>"Early outreach" should feel like an offer, not a warning. Make support open to everyone, and keep tiers out of grading and faculty files.</div>
+            <div style="--d: 0.34"><b>The data can't see everyone</b>There's no race, income, gender or first-generation status here, so fairness could only be checked for rural and service-area students.</div>
+            <div style="--d: 0.46"><b>People decide, not the model</b>Faculty set the cut-offs, review them every year, and tell students how predictions are used. The model informs; it never decides.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
   <!-- Outro -->
   <section class="scene c10">
     <div class="stage">
@@ -1198,6 +1395,13 @@
             <b>Reach out early</b>
             Use predictions to offer help to about 64 incoming students, never to turn anyone away.
           </div>
+        </div>
+        <div class="built">
+          <p><b>How it was built.</b> Python and pandas clean the raw files into a SQLite database with saved SQL queries. Models are logistic regression (statsmodels and scikit-learn), checked with 5-fold cross-validation, bootstrap intervals and calibration (every group within about 4 points). 21 automated tests and a Streamlit dashboard sit alongside.</p>
+          <p class="links">
+            <a href="https://github.com/yasir720/SHSU-GCOM-Data-Analyst-Project">Code on GitHub</a>
+            <a href="https://github.com/yasir720/SHSU-GCOM-Data-Analyst-Project/blob/main/presentation/Predicting%20Success%20in%20Medical%20School%20Analysis%20Report.pdf">Written report (PDF)</a>
+          </p>
         </div>
         <p class="footer">GCOM data analyst project. Group totals only; no individual scores are shown.</p>
       </div>
